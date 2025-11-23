@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PET/CT Simulation - Medizinische Bildgebung</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #1e3c72;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            font-size: 1.2em;
+            margin-bottom: 20px;
+        }
+        
+        .controls {
+            text-align: center;
+            margin: 20px 0;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 1em;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: scale(1.05);
+        }
+        
+        button.active {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+        
+        .scan-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .scan-panel {
+            background: #000;
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        
+        .scan-panel h3 {
+            color: white;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 1.2em;
+        }
+        
+        canvas {
+            border-radius: 10px;
+            display: block;
+            margin: 0 auto;
+        }
+        
+        .info-panel {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            border-radius: 15px;
+            margin: 20px 0;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        
+        .stat-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+        }
+        
+        .stat-box h3 {
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+        
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏥 PET/CT Simulation</h1>
+        <p class="subtitle">Positronen-Emissions-Tomographie / Computertomographie</p>
+        
+        <div class="controls">
+            <button onclick="injectTracer()">💉 Tracer Injizieren</button>
+            <button onclick="startScan()" id="scanBtn">🔍 Scan Starten</button>
+            <button onclick="pauseScan()">⏸️ Pause</button>
+            <button onclick="resetScan()">🔄 Zurücksetzen</button>
+            <button onclick="toggleTumor()" id="tumorBtn">🔴 Tumor hinzufügen</button>
+        </div>
+        
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background: #00ff00;"></div>
+                <span>Niedriger Uptake</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ffff00;"></div>
+                <span>Mittlerer Uptake</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ff0000;"></div>
+                <span>Hoher Uptake (Tumor)</span>
+            </div>
+        </div>
+        
+        <div class="stats">
+            <div class="stat-box">
+                <h3 id="tracerLevel">0%</h3>
+                <p>Tracer-Konzentration</p>
+            </div>
+            <div class="stat-box">
+                <h3 id="scanProgress">0%</h3>
+                <p>Scan-Fortschritt</p>
+            </div>
+            <div class="stat-box">
+                <h3 id="detectedPhotons">0</h3>
+                <p>Detektierte Photonen</p>
+            </div>
+            <div class="stat-box">
+                <h3 id="scanTime">0s</h3>
+                <p>Scan-Zeit</p>
+            </div>
+        </div>
+        
+        <div class="scan-container">
+            <div class="scan-panel">
+                <h3>CT Scan (Anatomie)</h3>
+                <canvas id="ctCanvas" width="400" height="500"></canvas>
+            </div>
+            <div class="scan-panel">
+                <h3>PET Scan (Metabolismus)</h3>
+                <canvas id="petCanvas" width="400" height="500"></canvas>
+            </div>
+            <div class="scan-panel">
+                <h3>PET/CT Fusion</h3>
+                <canvas id="fusionCanvas" width="400" height="500"></canvas>
+            </div>
+        </div>
+        
+        <div class="info-panel">
+            <h3 style="color: #1e3c72; margin-bottom: 15px;">📋 Über diese Simulation</h3>
+            <p><strong>PET/CT</strong> kombiniert zwei bildgebende Verfahren:</p>
+            <ul style="margin: 15px 0 15px 30px; line-height: 1.8;">
+                <li><strong>CT (Computertomographie):</strong> Zeigt anatomische Strukturen (Knochen, Organe)</li>
+                <li><strong>PET (Positronen-Emissions-Tomographie):</strong> Zeigt metabolische Aktivität durch radioaktive Tracer</li>
+                <li><strong>Fusion:</strong> Überlagert beide Bilder für präzise Diagnostik</li>
+            </ul>
+            <p><strong>Radioaktiver Tracer (F-18 FDG):</strong> Fluordesoxyglukose mit Fluor-18 markiert. Reichert sich in stoffwechselaktiven Zellen an (z.B. Tumoren, Gehirn, Herz).</p>
+            <p><strong>Halbwertszeit F-18:</strong> ~110 Minuten - zerfällt durch β⁺ (Positronen-Emission)</p>
+        </div>
+    </div>
+
+    <script>
+        // Canvas Setup
+        const ctCanvas = document.getElementById('ctCanvas');
+        const petCanvas = document.getElementById('petCanvas');
+        const fusionCanvas = document.getElementById('fusionCanvas');
+        const ctCtx = ctCanvas.getContext('2d');
+        const petCtx = petCanvas.getContext('2d');
+        const fusionCtx = fusionCanvas.getContext('2d');
+        
+        // Simulation State
+        let tracerInjected = false;
+        let tracerLevel = 0;
+        let scanActive = false;
+        let scanProgress = 0;
+        let scanTime = 0;
+        let detectedPhotons = 0;
+        let hasTumor = false;
+        let animationId = null;
+        
+        // Tracer-Verteilung
+        let tracerDistribution = [];
+        
+        // Körper-Anatomie (vereinfacht)
+        const anatomy = {
+            head: { x: 200, y: 80, r: 50 },
+            neck: { x: 200, y: 140, h: 30 },
+            torso: { x: 200, y: 250, w: 120, h: 200 },
+            heart: { x: 200, y: 220, r: 30 },
+            liver: { x: 240, y: 300, w: 60, h: 80 },
+            kidneys: [
+                { x: 160, y: 350, r: 20 },
+                { x: 240, y: 350, r: 20 }
+            ],
+            bladder: { x: 200, y: 430, r: 25 },
+            tumor: { x: 260, y: 200, r: 25, active: false }
+        };
+        
+        // Tracer injizieren
+        function injectTracer() {
+            tracerInjected = true;
+            tracerLevel = 0;
+            tracerDistribution = [];
+            detectedPhotons = 0;
+            scanProgress = 0;
+            
+            // Verteile Tracer
+            for (let i = 0; i < 2000; i++) {
+                addTracerParticle();
+            }
+            
+            animate();
+        }
+        
+        function addTracerParticle() {
+            const organs = ['brain', 'heart', 'liver', 'kidney', 'bladder'];
+            if (hasTumor && Math.random() < 0.3) {
+                organs.push('tumor', 'tumor', 'tumor'); // Tumor nimmt mehr auf
+            }
+            
+            const organ = organs[Math.floor(Math.random() * organs.length)];
+            let x, y;
+            
+            switch(organ) {
+                case 'brain':
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = Math.random() * 45;
+                    x = anatomy.head.x + Math.cos(angle) * dist;
+                    y = anatomy.head.y + Math.sin(angle) * dist;
+                    break;
+                case 'heart':
+                    const hAngle = Math.random() * Math.PI * 2;
+                    const hDist = Math.random() * 25;
+                    x = anatomy.heart.x + Math.cos(hAngle) * hDist;
+                    y = anatomy.heart.y + Math.sin(hAngle) * hDist;
+                    break;
+                case 'liver':
+                    x = anatomy.liver.x + Math.random() * anatomy.liver.w - anatomy.liver.w/2;
+                    y = anatomy.liver.y + Math.random() * anatomy.liver.h - anatomy.liver.h/2;
+                    break;
+                case 'kidney':
+                    const kidney = anatomy.kidneys[Math.floor(Math.random() * 2)];
+                    const kAngle = Math.random() * Math.PI * 2;
+                    const kDist = Math.random() * 18;
+                    x = kidney.x + Math.cos(kAngle) * kDist;
+                    y = kidney.y + Math.sin(kAngle) * kDist;
+                    break;
+                case 'bladder':
+                    const bAngle = Math.random() * Math.PI * 2;
+                    const bDist = Math.random() * 22;
+                    x = anatomy.bladder.x + Math.cos(bAngle) * bDist;
+                    y = anatomy.bladder.y + Math.sin(bAngle) * bDist;
+                    break;
+                case 'tumor':
+                    const tAngle = Math.random() * Math.PI * 2;
+                    const tDist = Math.random() * 20;
+                    x = anatomy.tumor.x + Math.cos(tAngle) * tDist;
+                    y = anatomy.tumor.y + Math.sin(tAngle) * tDist;
+                    break;
+            }
+            
+            tracerDistribution.push({
+                x: x,
+                y: y,
+                intensity: Math.random() * 0.5 + 0.5,
+                organ: organ,
+                decayTime: Math.random() * 20
+            });
+        }
+        
+        function startScan() {
+            if (!tracerInjected) {
+                alert('Bitte zuerst Tracer injizieren! 💉');
+                return;
+            }
+            scanActive = true;
+            document.getElementById('scanBtn').classList.add('active');
+            animate();
+        }
+        
+        function pauseScan() {
+            scanActive = false;
+            document.getElementById('scanBtn').classList.remove('active');
+        }
+        
+        function resetScan() {
+            scanActive = false;
+            tracerInjected = false;
+            tracerLevel = 0;
+            scanProgress = 0;
+            scanTime = 0;
+            detectedPhotons = 0;
+            tracerDistribution = [];
+            document.getElementById('scanBtn').classList.remove('active');
+            updateStats();
+            drawAll();
+        }
+        
+        function toggleTumor() {
+            hasTumor = !hasTumor;
+            anatomy.tumor.active = hasTumor;
+            const btn = document.getElementById('tumorBtn');
+            btn.textContent = hasTumor ? '🟢 Tumor entfernen' : '🔴 Tumor hinzufügen';
+            btn.style.background = hasTumor ? 
+                'linear-gradient(135deg, #e74c3c 0%, #c0392b 100%)' : 
+                'linear-gradient(135deg, #1e3c72 0%, #2a5298 100%)';
+        }
+        
+        function animate() {
+            if (!tracerInjected && !scanActive) return;
+            
+            // Tracer aufnehmen
+            if (tracerLevel < 100 && tracerInjected) {
+                tracerLevel += 0.5;
+            }
+            
+            // Scan
+            if (scanActive) {
+                scanTime += 0.05;
+                if (scanProgress < 100) {
+                    scanProgress += 0.2;
+                    detectedPhotons += Math.floor(Math.random() * 50 + 20);
+                }
+            }
+            
+            // Tracer-Zerfall (β+ Emission)
+            for (let i = tracerDistribution.length - 1; i >= 0; i--) {
+                tracerDistribution[i].decayTime += 0.01;
+                if (Math.random() < 0.0001) { // Langsamer Zerfall
+                    tracerDistribution.splice(i, 1);
+                    if (scanActive) detectedPhotons += 2;
+                }
+            }
+            
+            updateStats();
+            drawAll();
+            
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        function updateStats() {
+            document.getElementById('tracerLevel').textContent = Math.min(100, tracerLevel).toFixed(0) + '%';
+            document.getElementById('scanProgress').textContent = Math.min(100, scanProgress).toFixed(0) + '%';
+            document.getElementById('detectedPhotons').textContent = detectedPhotons.toLocaleString();
+            document.getElementById('scanTime').textContent = scanTime.toFixed(1) + 's';
+        }
+        
+        function drawAll() {
+            drawCT();
+            drawPET();
+            drawFusion();
+        }
+        
+        function drawCT() {
+            ctCtx.fillStyle = '#000';
+            ctCtx.fillRect(0, 0, 400, 500);
+            
+            // CT zeigt Anatomie (Grauwerte)
+            ctCtx.strokeStyle = '#888';
+            ctCtx.lineWidth = 2;
+            
+            // Kopf
+            ctCtx.fillStyle = '#666';
+            ctCtx.beginPath();
+            ctCtx.arc(anatomy.head.x, anatomy.head.y, anatomy.head.r, 0, Math.PI * 2);
+            ctCtx.fill();
+            ctCtx.stroke();
+            
+            // Gehirn
+            ctCtx.fillStyle = '#999';
+            ctCtx.beginPath();
+            ctCtx.arc(anatomy.head.x, anatomy.head.y, anatomy.head.r - 10, 0, Math.PI * 2);
+            ctCtx.fill();
+            
+            // Hals
+            ctCtx.fillStyle = '#666';
+            ctCtx.fillRect(anatomy.neck.x - 25, anatomy.neck.y, 50, anatomy.neck.h);
+            
+            // Torso
+            ctCtx.fillStyle = '#555';
+            ctCtx.fillRect(
+                anatomy.torso.x - anatomy.torso.w/2, 
+                anatomy.torso.y - anatomy.torso.h/2,
+                anatomy.torso.w, 
+                anatomy.torso.h
+            );
+            
+            // Rippen (Linie)
+            ctCtx.strokeStyle = '#aaa';
+            for (let i = 0; i < 8; i++) {
+                const y = 180 + i * 20;
+                ctCtx.beginPath();
+                ctCtx.arc(200, y, 50, Math.PI, 0);
+                ctCtx.stroke();
+            }
+            
+            // Wirbelsäule
+            ctCtx.strokeStyle = '#ddd';
+            ctCtx.lineWidth = 3;
+            ctCtx.beginPath();
+            ctCtx.moveTo(200, 140);
+            ctCtx.lineTo(200, 450);
+            ctCtx.stroke();
+            
+            // Organe (leicht sichtbar)
+            ctCtx.fillStyle = '#777';
+            ctCtx.beginPath();
+            ctCtx.arc(anatomy.heart.x, anatomy.heart.y, anatomy.heart.r, 0, Math.PI * 2);
+            ctCtx.fill();
+            
+            // Tumor (falls vorhanden)
+            if (hasTumor) {
+                ctCtx.fillStyle = '#666';
+                ctCtx.beginPath();
+                ctCtx.arc(anatomy.tumor.x, anatomy.tumor.y, anatomy.tumor.r, 0, Math.PI * 2);
+                ctCtx.fill();
+            }
+            
+            // CT Label
+            ctCtx.fillStyle = '#00ff00';
+            ctCtx.font = '12px monospace';
+            ctCtx.fillText('CT SCAN', 10, 20);
+        }
+        
+        function drawPET() {
+            petCtx.fillStyle = '#000';
+            petCtx.fillRect(0, 0, 400, 500);
+            
+            if (!tracerInjected) {
+                petCtx.fillStyle = '#666';
+                petCtx.font = '20px Arial';
+                petCtx.textAlign = 'center';
+                petCtx.fillText('Tracer injizieren', 200, 250);
+                petCtx.textAlign = 'left';
+                return;
+            }
+            
+            // PET zeigt metabolische Aktivität (Heatmap)
+            const gradient = petCtx.createRadialGradient(200, 250, 0, 200, 250, 200);
+            gradient.addColorStop(0, 'rgba(0, 255, 0, 0.1)');
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            petCtx.fillStyle = gradient;
+            petCtx.fillRect(0, 0, 400, 500);
+            
+            // Zeichne Tracer-Anreicherung
+            for (let particle of tracerDistribution) {
+                const intensity = particle.intensity * (tracerLevel / 100);
+                
+                // Heatmap-Farbe basierend auf Intensität
+                let r, g, b;
+                if (particle.organ === 'tumor') {
+                    r = 255;
+                    g = Math.floor(255 * (1 - intensity));
+                    b = 0;
+                } else {
+                    r = Math.floor(255 * intensity);
+                    g = Math.floor(255 * (1 - intensity * 0.5));
+                    b = 0;
+                }
+                
+                const alpha = 0.3 * intensity;
+                petCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                petCtx.beginPath();
+                petCtx.arc(particle.x, particle.y, 3, 0, Math.PI * 2);
+                petCtx.fill();
+            }
+            
+            // Glow-Effekt für hohe Aktivität
+            if (hasTumor && tracerLevel > 50) {
+                const tumorGradient = petCtx.createRadialGradient(
+                    anatomy.tumor.x, anatomy.tumor.y, 0,
+                    anatomy.tumor.x, anatomy.tumor.y, 40
+                );
+                tumorGradient.addColorStop(0, 'rgba(255, 0, 0, 0.8)');
+                tumorGradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+                petCtx.fillStyle = tumorGradient;
+                petCtx.beginPath();
+                petCtx.arc(anatomy.tumor.x, anatomy.tumor.y, 40, 0, Math.PI * 2);
+                petCtx.fill();
+            }
+            
+            // PET Label
+            petCtx.fillStyle = '#ff0000';
+            petCtx.font = '12px monospace';
+            petCtx.fillText('PET SCAN (F-18 FDG)', 10, 20);
+        }
+        
+        function drawFusion() {
+            fusionCtx.fillStyle = '#000';
+            fusionCtx.fillRect(0, 0, 400, 500);
+            
+            // CT-Bild als Basis (transparent)
+            fusionCtx.globalAlpha = 0.6;
+            fusionCtx.drawImage(ctCanvas, 0, 0);
+            
+            // PET-Bild überlagern
+            fusionCtx.globalAlpha = 0.7;
+            fusionCtx.drawImage(petCanvas, 0, 0);
+            
+            fusionCtx.globalAlpha = 1.0;
+            
+            // Fusion Label
+            fusionCtx.fillStyle = '#ffff00';
+            fusionCtx.font = '12px monospace';
+            fusionCtx.fillText('PET/CT FUSION', 10, 20);
+            
+            // Tumor-Markierung
+            if (hasTumor && tracerLevel > 70 && scanActive) {
+                fusionCtx.strokeStyle = '#ff0000';
+                fusionCtx.lineWidth = 3;
+                fusionCtx.setLineDash([5, 5]);
+                fusionCtx.beginPath();
+                fusionCtx.arc(anatomy.tumor.x, anatomy.tumor.y, 35, 0, Math.PI * 2);
+                fusionCtx.stroke();
+                fusionCtx.setLineDash([]);
+                
+                fusionCtx.fillStyle = '#ff0000';
+                fusionCtx.font = 'bold 14px Arial';
+                fusionCtx.fillText('⚠ TUMOR', anatomy.tumor.x - 30, anatomy.tumor.y - 45);
+            }
+        }
+        
+        // Initial draw
+        drawAll();
+    </script>
+</body>
+</html>
